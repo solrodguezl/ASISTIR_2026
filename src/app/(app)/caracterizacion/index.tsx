@@ -288,8 +288,8 @@ export default function CaracterizacionScreen() {
           setRespuestas(nuevasRespuestas);
           setEstadoPrevio(formulario.estado);
           setRestriccion({
-            bloqueada: formulario.bloqueada,
-            proximaFecha: formulario.proxima_fecha_disponible,
+            bloqueada: formulario.bloqueada ?? false,
+            proximaFecha: formulario.proxima_fecha_disponible ?? null,
           });
         } else {
           setRespuestas({});
@@ -494,7 +494,7 @@ export default function CaracterizacionScreen() {
     try {
       setGuardando(estado);
 
-      const resultado = await guardarCaracterizacion({
+      const { datos: resultado, enCola } = await guardarCaracterizacion({
         documento: normalizarDocumento(documento),
         nombres: nombres.trim(),
         tipoDocumento: tipoDocumento || null,
@@ -511,8 +511,11 @@ export default function CaracterizacionScreen() {
       setEstadoPrevio(resultado.formulario.estado);
       setMensaje({
         tipo: 'ok',
-        texto:
-          estado === 'completo'
+        texto: enCola
+          ? estado === 'completo'
+            ? `Caracterización completa guardada en el teléfono para ${nombres.trim()}. Se enviará cuando haya conexión.`
+            : 'Capítulo guardado en el teléfono. Se enviará cuando haya conexión.'
+          : estado === 'completo'
             ? `Caracterización completa guardada para ${nombres.trim()}.`
             : 'Capítulo guardado.',
       });
