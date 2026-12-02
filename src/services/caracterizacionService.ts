@@ -86,6 +86,13 @@ export interface FormularioDss {
   fecha_diligenciamiento: string | null;
   fecha_ultima_actualizacion: string;
   respuestas: RespuestaGuardada[];
+  // La caracterización se hace una vez al año: si el último formulario de
+  // esta persona quedó 'completo' hace menos de un año, "bloqueada" viene en
+  // true y "proxima_fecha_disponible" indica desde cuándo se puede volver a
+  // caracterizar. El backend vuelve a exigir esto al guardar (no basta con
+  // ocultar el botón en el front).
+  bloqueada: boolean;
+  proxima_fecha_disponible: string | null;
 }
 
 export interface PersonaConFormulario {
@@ -151,6 +158,17 @@ export const buscarHogarCaracterizacion = (documento: string) =>
   apiAuth<HogarEncontrado>(
     `/caracterizacion/hogares/${encodeURIComponent(documento)}`,
   );
+
+// Para el mapa de la Comuna 13 en Inicio: personas caracterizadas (con al
+// menos una caracterización completa) por barrio, en mi organización. Solo
+// vienen los barrios con al menos una persona; los demás cuentan como 0.
+export interface ConteoBarrio {
+  barrio: string;
+  total: number;
+}
+
+export const obtenerConteoPorBarrio = () =>
+  apiAuth<ConteoBarrio[]>('/caracterizacion/mapa-barrios');
 
 export const guardarCaracterizacion = (data: GuardarCaracterizacionRequest) =>
   apiAuth<GuardarCaracterizacionResponse>('/caracterizacion', {

@@ -67,6 +67,12 @@ export default function CaracterizacionScreen() {
   const [buscando, setBuscando] = useState(false);
   const [autocompletado, setAutocompletado] = useState(false);
   const [estadoPrevio, setEstadoPrevio] = useState<'borrador' | 'completo' | null>(null);
+  // La caracterización se hace una vez al año: si la búsqueda por cédula
+  // encuentra una caracterización completa de hace menos de un año, esto
+  // bloquea "Comenzar" y muestra desde cuándo se puede volver a hacer.
+  const [restriccion, setRestriccion] = useState<{ bloqueada: boolean; proximaFecha: string | null }>(
+    { bloqueada: false, proximaFecha: null },
+  );
 
   const [nombres, setNombres] = useState('');
   const [tipoDocumento, setTipoDocumento] = useState('');
@@ -194,6 +200,35 @@ export default function CaracterizacionScreen() {
     return true;
   };
 
+  // "Respuesta obligatoria todo" (HU): una pregunta visible queda respondida
+  // si tiene texto u opción seleccionada, y si esa opción fue "Otro"/"Otra",
+  // también exige el detalle escrito. El backend vuelve a exigir esto mismo
+  // sobre TODO el formulario antes de aceptar 'completo' (no solo el
+  // capítulo actual), así que esto es para avisar temprano, capítulo por
+  // capítulo, no la única validación.
+  const preguntaEstaRespondida = (pregunta: PreguntaDss): boolean => {
+    const base = respuestas[pregunta.id_pregunta];
+    const texto = (base?.valorRespuesta ?? '').trim();
+
+    if (!texto && !base?.idOpcion) return false;
+
+    const esOtro = (v: string) => v === 'Otro' || v === 'Otra';
+    const tieneOtro =
+      pregunta.tipo_respuesta === 'seleccion_multiple'
+        ? texto.split('; ').some(esOtro)
+        : esOtro(texto);
+
+    if (tieneOtro) {
+      const otro = (respuestas[`${pregunta.id_pregunta}_otro`]?.valorRespuesta ?? '').trim();
+      if (!otro) return false;
+    }
+
+    return true;
+  };
+
+  const preguntasFaltantes = (preguntas: PreguntaDss[]) =>
+    preguntas.filter((p) => !preguntaEstaRespondida(p));
+
   const limpiarFormulario = () => {
     setNombres('');
     setTipoDocumento('');
@@ -208,6 +243,7 @@ export default function CaracterizacionScreen() {
     setRespuestas({});
     setAutocompletado(false);
     setEstadoPrevio(null);
+    setRestriccion({ bloqueada: false, proximaFecha: null });
     setPaso('identificacion');
   };
 
@@ -251,9 +287,14 @@ export default function CaracterizacionScreen() {
 
           setRespuestas(nuevasRespuestas);
           setEstadoPrevio(formulario.estado);
+          setRestriccion({
+            bloqueada: formulario.bloqueada,
+            proximaFecha: formulario.proxima_fecha_disponible,
+          });
         } else {
           setRespuestas({});
           setEstadoPrevio(null);
+          setRestriccion({ bloqueada: false, proximaFecha: null });
         }
       } catch (e) {
         if (ultimaBusqueda.current !== doc) return;
@@ -264,6 +305,7 @@ export default function CaracterizacionScreen() {
           // Persona nueva: se diligencia desde cero con este documento.
           setRespuestas({});
           setEstadoPrevio(null);
+          setRestriccion({ bloqueada: false, proximaFecha: null });
         } else {
           setMensaje({
             tipo: 'error',
@@ -347,6 +389,10 @@ export default function CaracterizacionScreen() {
     return guardado ? guardado.split('; ').filter(Boolean) : [];
   };
 
+  // "Respuesta obligatoria todo" (HU) también aplica a la identificación:
+  // todos los datos de la persona y, para la vivienda, al menos uno de los
+  // dos caminos ya previstos (dirección nueva, o el documento de alguien que
+  // ya vive en la misma casa).
   const validarIdentificacion = (): string | null => {
     if (normalizarDocumento(documento).length < 5) {
       return 'Ingresa el número de documento.';
@@ -354,8 +400,23 @@ export default function CaracterizacionScreen() {
     if (!nombres.trim()) {
       return 'Ingresa el nombre completo.';
     }
+    if (!tipoDocumento) {
+      return 'Selecciona el tipo de documento.';
+    }
+    if (!fechaNacimiento.trim() && !edad.trim()) {
+      return 'Ingresa la fecha de nacimiento o la edad.';
+    }
+    if (!etnia) {
+      return 'Selecciona la etnia.';
+    }
+    if (!genero) {
+      return 'Selecciona el género.';
+    }
     if (!barrio) {
       return 'Selecciona el barrio.';
+    }
+    if (!documentoHogar.trim() && !viviendaDireccion.trim()) {
+      return 'Ingresa la dirección de la vivienda, o el documento de alguien que ya viva en la misma casa.';
     }
     return null;
   };
@@ -468,12 +529,30 @@ export default function CaracterizacionScreen() {
   };
 
   const comenzar = async () => {
+    if (restriccion.bloqueada) {
+      setMensaje({
+        tipo: 'error',
+        texto: `Esta persona ya tiene una caracterización completa de este año. Podrá volver a caracterizarse a partir del ${restriccion.proximaFecha ?? 'próximo período'}.`,
+      });
+      return;
+    }
+
     const ok = await guardarPaso([], 'borrador');
     if (ok) setPaso(0);
   };
 
   const irAlSiguiente = async (categoria: CategoriaDss) => {
     const preguntasPaso = categoria.preguntas.filter(esPreguntaVisible);
+
+    const faltantes = preguntasFaltantes(preguntasPaso);
+    if (faltantes.length > 0) {
+      setMensaje({
+        tipo: 'error',
+        texto: `Responde "${faltantes[0].texto_pregunta}" antes de continuar (falta${faltantes.length === 1 ? '' : 'n'} ${faltantes.length} pregunta${faltantes.length === 1 ? '' : 's'} de este capítulo).`,
+      });
+      return;
+    }
+
     const ok = await guardarPaso(preguntasPaso, 'borrador');
     if (!ok) return;
 
@@ -494,15 +573,28 @@ export default function CaracterizacionScreen() {
 
   const finalizar = async (categoria: CategoriaDss) => {
     const preguntasPaso = categoria.preguntas.filter(esPreguntaVisible);
+
+    const faltantes = preguntasFaltantes(preguntasPaso);
+    if (faltantes.length > 0) {
+      setMensaje({
+        tipo: 'error',
+        texto: `Responde "${faltantes[0].texto_pregunta}" antes de finalizar (falta${faltantes.length === 1 ? '' : 'n'} ${faltantes.length} pregunta${faltantes.length === 1 ? '' : 's'} de este capítulo).`,
+      });
+      return;
+    }
+
     await guardarPaso(preguntasPaso, 'completo');
   };
 
   const renderPregunta = (pregunta: PreguntaDss) => {
     const opcionesTexto = pregunta.opciones.map((o) => o.texto_opcion);
     const esOtroSeleccionado = (texto: string) => texto === 'Otro' || texto === 'Otra';
-    const etiqueta = pregunta.unidad
-      ? `${pregunta.texto_pregunta} (${pregunta.unidad})`
-      : pregunta.texto_pregunta;
+    // Todas las preguntas son obligatorias (HU); el asterisco es solo la
+    // señal visual, la validación real está en preguntaEstaRespondida y, al
+    // cerrar como 'completo', en el servidor.
+    const etiqueta = `${
+      pregunta.unidad ? `${pregunta.texto_pregunta} (${pregunta.unidad})` : pregunta.texto_pregunta
+    } *`;
     const nota = pregunta.nota ? <Text style={styles.nota}>{pregunta.nota}</Text> : null;
 
     switch (pregunta.tipo_respuesta) {
@@ -698,7 +790,16 @@ export default function CaracterizacionScreen() {
                 right={buscando ? <ActivityIndicator size="small" color={Brand.green} /> : null}
               />
 
-              {estadoPrevio ? (
+              {restriccion.bloqueada ? (
+                <View style={styles.noteBloqueo}>
+                  <Ionicons name="lock-closed" size={22} color={Brand.danger} />
+                  <Text style={styles.noteTextBloqueo}>
+                    Esta persona ya fue caracterizada este año. La caracterización se hace una vez
+                    al año: podrá volver a hacerse a partir del{' '}
+                    {restriccion.proximaFecha ?? 'próximo período'}.
+                  </Text>
+                </View>
+              ) : estadoPrevio ? (
                 <View style={styles.note}>
                   <Ionicons
                     name={estadoPrevio === 'completo' ? 'checkmark-circle' : 'time'}
@@ -825,11 +926,17 @@ export default function CaracterizacionScreen() {
             ) : null}
 
             <AppButton
-              title={estadoPrevio ? 'Continuar con los capítulos' : 'Comenzar los capítulos'}
-              icon="arrow-forward"
+              title={
+                restriccion.bloqueada
+                  ? 'Bloqueada por un año'
+                  : estadoPrevio
+                    ? 'Continuar con los capítulos'
+                    : 'Comenzar los capítulos'
+              }
+              icon={restriccion.bloqueada ? 'lock-closed' : 'arrow-forward'}
               onPress={comenzar}
               loading={guardando === 'borrador'}
-              disabled={guardando !== null}
+              disabled={guardando !== null || restriccion.bloqueada}
             />
           </>
         ) : categoriaActual ? (
@@ -1000,6 +1107,21 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: Brand.navy,
+  },
+  noteBloqueo: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'flex-start',
+    marginBottom: 12,
+    backgroundColor: '#fdecea',
+    borderRadius: 12,
+    padding: 10,
+  },
+  noteTextBloqueo: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Brand.danger,
   },
   botonBorrador: {
     marginBottom: 12,

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 
-import { ROL_LABEL, Brand } from '../../constants/brand';
+import { ROL_DESCRIPCION, ROL_LABEL, Brand } from '../../constants/brand';
 import {
   actualizarMiembro,
   crearMiembro,
@@ -199,6 +199,10 @@ export function MiembroFormModal({
               disabled={guardando || (editando && esYo)}
             />
 
+            {rol && ROL_DESCRIPCION[rol] ? (
+              <Text style={styles.rolDescripcion}>{ROL_DESCRIPCION[rol]}</Text>
+            ) : null}
+
             {editando && esYo ? (
               <Text style={styles.hint}>No puedes cambiar tu propio rol.</Text>
             ) : null}
@@ -253,6 +257,14 @@ const styles = StyleSheet.create({
   hint: {
     color: Brand.muted,
     marginBottom: 10,
+  },
+
+  rolDescripcion: {
+    color: Brand.muted,
+    fontSize: 13,
+    marginTop: -6,
+    marginBottom: 14,
+    lineHeight: 18,
   },
 
   error: {

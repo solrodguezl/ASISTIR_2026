@@ -16,6 +16,9 @@ export interface Solicitud {
   fecha_resolucion: string | null;
   resuelto_por: string | null;
   comentario_resolucion: string | null;
+  // Para la campanita del menú del perfil: si ya está resuelta y esto sigue
+  // en false, todavía no se le ha mostrado la respuesta a quien la pidió.
+  vista_por_usuario: boolean;
 }
 
 export interface SolicitudAdmin extends Solicitud {
@@ -58,3 +61,7 @@ export const rechazarSolicitud = (id: string, comentario?: string) =>
     method: 'POST',
     body: JSON.stringify({ comentario: comentario ?? null }),
   });
+
+// Apaga la campanita: marca como vistas mis solicitudes ya resueltas.
+export const marcarSolicitudesVistas = () =>
+  apiAuth<void>('/solicitudes-rol/marcar-vistas', { method: 'POST' });

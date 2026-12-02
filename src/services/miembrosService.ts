@@ -71,6 +71,9 @@ export const obtenerYo = () => apiAuth<MiembroActual>('/miembros/yo');
 export const obtenerResumenMiembro = (id: string) =>
   apiAuth<ResumenMiembro>(`/miembros/${id}/resumen`);
 
+/** Resumen de mi propio perfil (cualquier rol). */
+export const obtenerResumenYo = () => apiAuth<ResumenMiembro>('/miembros/yo/resumen');
+
 export const listarMiembros = () => apiAuth<ListaMiembros>('/miembros');
 
 export const crearMiembro = (data: CrearMiembroRequest) =>

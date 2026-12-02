@@ -1,13 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { MapaComuna13 } from '../../components/home/MapaComuna13';
 import { AppButton } from '../../components/ui/AppButton';
 import { AppBottomNav } from '../../components/ui/BottomNavigation';
 import { LogoMark } from '../../components/ui/Logo';
 import { ScreenContainer } from '../../components/ui/ScreenContainer';
 import { Brand } from '../../constants/brand';
 import { useYo } from '../../hooks/use-yo';
+import { obtenerConteoPorBarrio } from '../../services/caracterizacionService';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -27,6 +30,35 @@ const OPORTUNIDADES: { titulo: string; icono: IconName; color: string }[] = [
 
 export default function HomeScreen() {
   const { yo } = useYo();
+
+  // Conteo de personas caracterizadas por barrio, para el mapa.
+  const [conteos, setConteos] = useState<Record<string, number>>({});
+  const [cargandoMapa, setCargandoMapa] = useState(true);
+  const [errorMapa, setErrorMapa] = useState('');
+
+  useEffect(() => {
+    let activo = true;
+
+    obtenerConteoPorBarrio()
+      .then((lista) => {
+        if (!activo) return;
+        const mapa: Record<string, number> = {};
+        for (const fila of lista) mapa[fila.barrio] = fila.total;
+        setConteos(mapa);
+      })
+      .catch((e) => {
+        if (activo) {
+          setErrorMapa(e instanceof Error ? e.message : 'No se pudo cargar el conteo por barrio.');
+        }
+      })
+      .finally(() => {
+        if (activo) setCargandoMapa(false);
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, []);
 
   return (
     <ScreenContainer>
@@ -51,6 +83,8 @@ export default function HomeScreen() {
         </View>
 
         <Text style={styles.title}>Panel de Control Comunitario</Text>
+
+        <MapaComuna13 conteos={conteos} cargando={cargandoMapa} error={errorMapa} />
 
         <View style={styles.grid}>
           {INDICADORES.map((item) => (

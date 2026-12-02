@@ -27,6 +27,22 @@ export const ROL_COLOR: Record<string, string> = {
   'ADMINISTRADOR INVESTIGATIVO': Brand.navy,
 };
 
+// Qué puede hacer cada rol en la app hoy (para mostrarlo en el selector de
+// rol al crear/editar un miembro). No es un catálogo nuevo de permisos: es
+// una descripción fiel de lo que ya hace cumplir el backend (rolesAsignablesPara,
+// membresiaPara, y el permiso 'solicitud_rol.revisar' que solo tiene
+// ADMINISTRADOR INVESTIGATIVO).
+export const ROL_DESCRIPCION: Record<string, string> = {
+  GESTOR:
+    'Registra asistencia y caracterización de la comunidad en su organización. No puede crear, editar ni gestionar otros usuarios.',
+  COORDINADOR:
+    'Todo lo que puede hacer un Gestor, además de crear, editar, activar/desactivar y restablecer la contraseña de los Gestores de su organización.',
+  DIRECTOR:
+    'Todo lo que puede hacer un Coordinador, además de crear y gestionar Coordinadores y Gestores de su organización, y ver el resumen de actividad de cada uno.',
+  'ADMINISTRADOR INVESTIGATIVO':
+    'Acceso a todas las organizaciones: puede ver y gestionar cualquier organización y sus miembros (crear, editar, activar/desactivar, restablecer contraseña, sin importar su rol), y revisar, aprobar o rechazar las solicitudes de ascenso de rol de cualquier usuario.',
+};
+
 // Jerarquía de roles (debe reflejar rol.nivel en la base de datos): GESTOR <
 // COORDINADOR < DIRECTOR < ADMINISTRADOR INVESTIGATIVO. Se usa en el front
 // solo para no ofrecer opciones que el backend igual rechazaría (HU-03); la

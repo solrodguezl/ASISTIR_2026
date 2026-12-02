@@ -31,23 +31,7 @@ import {
   type ListaMiembros,
   type Miembro,
 } from '../../services/miembrosService';
-
-const AVATAR_COLORS = ['#B0463C', '#2E6B3F', '#D9761E', '#6B4C9A', '#2F6F8F'];
-
-function colorAvatar(id: string) {
-  let hash = 0;
-
-  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
-}
-
-function iniciales(m: Miembro) {
-  const texto = nombreCompleto(m);
-  const partes = texto.split(/\s+/).filter(Boolean);
-
-  return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
-}
+import { colorAvatar, iniciales } from '../../utils/avatar';
 
 function Avatar({ miembro }: { miembro: Miembro }) {
   const foto = miembro.foto_perfil;

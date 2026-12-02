@@ -28,22 +28,9 @@ import {
   type OrganizacionInfo,
 } from '../../../../services/organizacionesService';
 import type { ResumenActividad } from '../../../../services/miembrosService';
+import { colorAvatar, iniciales } from '../../../../utils/avatar';
 
 const ROLES_ASIGNABLES_ADMIN = rolesAsignablesPara('ADMINISTRADOR INVESTIGATIVO');
-
-const AVATAR_COLORS = ['#B0463C', '#2E6B3F', '#D9761E', '#6B4C9A', '#2F6F8F'];
-
-function colorAvatar(id: string) {
-  let hash = 0;
-  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
-}
-
-function iniciales(m: Miembro) {
-  const texto = nombreCompleto(m);
-  const partes = texto.split(/\s+/).filter(Boolean);
-  return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || '?';
-}
 
 const formatearFecha = (fecha: string | null) => (fecha ? fecha : 'Sin registros aún');
 
