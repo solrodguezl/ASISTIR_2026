@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { EstadoSync } from '../../components/ui/EstadoSync';
+import { IndicadorConexion } from '../../components/ui/IndicadorConexion';
 import { useAuth } from '../../context/AuthContext';
 import { iniciarMonitorSync } from '../../offline/monitor';
 
@@ -31,6 +32,7 @@ export default function AppLayout() {
 
   return (
     <View style={{ flex: 1 }}>
+      <IndicadorConexion />
       <EstadoSync />
       <Stack
         screenOptions={{

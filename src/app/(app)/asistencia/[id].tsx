@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { AppButton } from '../../../components/ui/AppButton';
+import { DateInput } from '../../../components/ui/DateInput';
 import { FormInput } from '../../../components/ui/FormInput';
 import { LogoMark } from '../../../components/ui/Logo';
 import { ScreenContainer } from '../../../components/ui/ScreenContainer';
@@ -27,6 +28,7 @@ import {
   type Catalogos,
 } from '../../../services/asistenciaService';
 import { useEstadoSync } from '../../../hooks/use-estado-sync';
+import { calcularEdad } from '../../../utils/fechas';
 
 export default function RegistrarAsistenciaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,6 +42,7 @@ export default function RegistrarAsistenciaScreen() {
   const [nombres, setNombres] = useState('');
   const [etnia, setEtnia] = useState('');
   const [edad, setEdad] = useState('');
+  const [fechaNacimiento, setFechaNacimiento] = useState('');
   const [genero, setGenero] = useState('');
   const [barrio, setBarrio] = useState('');
 
@@ -50,6 +53,15 @@ export default function RegistrarAsistenciaScreen() {
 
   const ultimaBusqueda = useRef('');
   const { enLinea } = useEstadoSync();
+
+  // Con fecha de nacimiento la edad se calcula sola (y no se edita a mano).
+  const edadCalculada = calcularEdad(fechaNacimiento);
+
+  const cambiarFechaNacimiento = (iso: string) => {
+    setFechaNacimiento(iso);
+    const calculada = calcularEdad(iso);
+    if (calculada != null) setEdad(String(calculada));
+  };
 
   const cargarActividad = async () => {
     if (!id) return;
@@ -99,7 +111,14 @@ export default function RegistrarAsistenciaScreen() {
 
         setNombres(persona.nombres);
         setEtnia(persona.etnia ?? '');
-        setEdad(persona.edad != null ? String(persona.edad) : '');
+        setFechaNacimiento(persona.fecha_nacimiento ?? '');
+        setEdad(
+          calcularEdad(persona.fecha_nacimiento) != null
+            ? String(calcularEdad(persona.fecha_nacimiento))
+            : persona.edad != null
+              ? String(persona.edad)
+              : '',
+        );
         setGenero(persona.genero ?? '');
         setBarrio(persona.barrio ?? '');
         setAutocompletado(true);
@@ -128,6 +147,7 @@ export default function RegistrarAsistenciaScreen() {
     setNombres('');
     setEtnia('');
     setEdad('');
+    setFechaNacimiento('');
     setGenero('');
     setBarrio('');
     setAutocompletado(false);
@@ -167,6 +187,7 @@ export default function RegistrarAsistenciaScreen() {
         nombres: nombres.trim(),
         etnia,
         edad: edadNumero,
+        fechaNacimiento: fechaNacimiento || null,
         genero,
         barrio,
       });
@@ -283,14 +304,25 @@ export default function RegistrarAsistenciaScreen() {
             highlighted={autocompletado}
           />
 
+          <DateInput
+            label="Fecha de nacimiento"
+            value={fechaNacimiento}
+            onChange={cambiarFechaNacimiento}
+            editable={!guardando}
+            highlighted={autocompletado && Boolean(fechaNacimiento)}
+            noFutura
+            ayuda="Si la escribes, la edad se calcula sola."
+          />
+
           <FormInput
-            label="Edad"
+            label={edadCalculada != null ? 'Edad (calculada)' : 'Edad'}
             value={edad}
             onChangeText={setEdad}
             placeholder="Años cumplidos"
             keyboardType="numeric"
             maxLength={3}
-            editable={!guardando}
+            editable={!guardando && edadCalculada == null}
+            highlighted={edadCalculada != null}
           />
 
           <SelectInput

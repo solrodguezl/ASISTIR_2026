@@ -10,15 +10,15 @@ import { sincronizar } from '../../offline/sync';
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /**
- * Aviso global del modo offline. No se muestra nada cuando hay conexión y la
- * cola está vacía.
+ * Aviso global de la cola offline. No se muestra nada cuando la cola está
+ * vacía: el estado de la conexión ya lo muestra IndicadorConexion.
  */
 export function EstadoSync() {
   const { enLinea, sincronizando, pendientes, errores, ultimoError, sesionExpirada } =
     useEstadoSync();
   const [confirmarDescarte, setConfirmarDescarte] = useState(false);
 
-  if (enLinea && pendientes === 0 && errores === 0) return null;
+  if (pendientes === 0 && errores === 0) return null;
 
   let icono: keyof typeof Ionicons.glyphMap = 'cloud-offline';
   let texto: string;

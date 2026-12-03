@@ -1,3 +1,5 @@
+import { marcarServidor } from '../offline/servidor';
+
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? '';
 
 function getApiUrl(): string {
@@ -68,6 +70,7 @@ export async function apiClient<T>(
       },
     });
   } catch {
+    marcarServidor('sin_respuesta');
     throw new ApiError(
       `No se pudo conectar con el servidor (${baseUrl}). Verifica que el backend esté encendido y que estés en la misma red.`,
       0,
@@ -75,6 +78,9 @@ export async function apiClient<T>(
   } finally {
     clearTimeout(timer);
   }
+
+  // El servidor contestó (aunque sea con error): está despierto.
+  marcarServidor(response.status >= 502 ? 'sin_respuesta' : 'conectado');
 
   if (!response.ok) {
     let errorMessage = 'Error en la petición';

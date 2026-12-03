@@ -13,6 +13,7 @@ import {
 import { SoloRol } from '../../../components/auth/SoloRol';
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppBottomNav } from '../../../components/ui/BottomNavigation';
+import { DateInput } from '../../../components/ui/DateInput';
 import { FormInput } from '../../../components/ui/FormInput';
 import { ScreenContainer } from '../../../components/ui/ScreenContainer';
 import { SelectInput } from '../../../components/ui/SelectInput';
@@ -23,8 +24,7 @@ import {
   obtenerCatalogos,
   type Actividad,
 } from '../../../services/asistenciaService';
-
-const hoy = () => new Date().toISOString().slice(0, 10);
+import { hoyISO, isoADisplay } from '../../../utils/fechas';
 
 export default function AsistenciaScreen() {
   const [actividades, setActividades] = useState<Actividad[]>([]);
@@ -34,7 +34,7 @@ export default function AsistenciaScreen() {
 
   const [creando, setCreando] = useState(false);
   const [nombre, setNombre] = useState('');
-  const [fecha, setFecha] = useState(hoy());
+  const [fecha, setFecha] = useState(hoyISO());
   const [barrio, setBarrio] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [errorForm, setErrorForm] = useState('');
@@ -42,9 +42,14 @@ export default function AsistenciaScreen() {
   const cargar = useCallback(async () => {
     try {
       setError('');
+      // Los barrios no dependen de la lista de actividades: si esta falla,
+      // el formulario de nueva actividad igual muestra los barrios.
       const [lista, catalogos] = await Promise.all([
         listarActividades(),
-        obtenerCatalogos(),
+        obtenerCatalogos().then((c) => {
+          setBarrios(c.barrios);
+          return c;
+        }),
       ]);
 
       setActividades(lista);
@@ -74,6 +79,12 @@ export default function AsistenciaScreen() {
       return;
     }
 
+    if (!fecha) {
+      setErrorForm('Escribe una fecha válida para la actividad.');
+
+      return;
+    }
+
     try {
       setGuardando(true);
 
@@ -85,6 +96,7 @@ export default function AsistenciaScreen() {
 
       setNombre('');
       setBarrio('');
+      setFecha(hoyISO());
       setCreando(false);
       router.push(`/asistencia/${nueva.id_actividad}` as Href);
     } catch (e) {
@@ -138,11 +150,10 @@ export default function AsistenciaScreen() {
               editable={!guardando}
             />
 
-            <FormInput
-              label="Fecha (AAAA-MM-DD)"
+            <DateInput
+              label="Fecha"
               value={fecha}
-              onChangeText={setFecha}
-              placeholder="2026-09-18"
+              onChange={setFecha}
               editable={!guardando}
             />
 
@@ -189,7 +200,8 @@ export default function AsistenciaScreen() {
             <View style={styles.itemText}>
               <Text style={styles.itemTitle}>{actividad.nombre}</Text>
               <Text style={styles.itemMeta}>
-                {String(actividad.fecha).slice(0, 10)}
+                {isoADisplay(String(actividad.fecha).slice(0, 10)) ||
+                  String(actividad.fecha).slice(0, 10)}
                 {actividad.barrio ? ` · ${actividad.barrio}` : ''}
               </Text>
               <Text style={styles.itemCount}>

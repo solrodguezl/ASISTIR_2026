@@ -3,9 +3,12 @@ import { AppState } from 'react-native';
 
 import { registrarSyncEnSegundoPlano } from './backgroundSync';
 import { hayConexion } from './red';
+import { pingServidor } from './servidor';
 import { marcarEnLinea, obtenerEstadoSync, refrescarContadores, sincronizar } from './sync';
 
 const INTERVALO_REINTENTO_MS = 60_000;
+// Mantiene despierto el servidor de Render mientras la app está abierta.
+const INTERVALO_PING_MS = 4 * 60_000;
 
 /**
  * "Actividad" que vigila la conexión mientras hay sesión iniciada y dispara la
@@ -20,6 +23,7 @@ const INTERVALO_REINTENTO_MS = 60_000;
  * Devuelve una función para detener el monitor (al cerrar sesión).
  */
 export function iniciarMonitorSync(): () => void {
+  void pingServidor();
   void refrescarContadores().then(() => sincronizar());
   void registrarSyncEnSegundoPlano();
 
@@ -28,11 +32,17 @@ export function iniciarMonitorSync(): () => void {
     const estabaSinRed = !obtenerEstadoSync().enLinea;
 
     marcarEnLinea(enLinea);
-    if (enLinea && estabaSinRed) void sincronizar();
+    if (enLinea && estabaSinRed) {
+      void pingServidor();
+      void sincronizar();
+    }
   });
 
   const subAppState = AppState.addEventListener('change', (estadoApp) => {
-    if (estadoApp === 'active') void sincronizar();
+    if (estadoApp === 'active') {
+      void pingServidor();
+      void sincronizar();
+    }
   });
 
   const intervalo = setInterval(() => {
@@ -42,9 +52,16 @@ export function iniciarMonitorSync(): () => void {
     }
   }, INTERVALO_REINTENTO_MS);
 
+  const intervaloPing = setInterval(() => {
+    if (obtenerEstadoSync().enLinea && AppState.currentState === 'active') {
+      void pingServidor();
+    }
+  }, INTERVALO_PING_MS);
+
   return () => {
     quitarNetInfo();
     subAppState.remove();
     clearInterval(intervalo);
+    clearInterval(intervaloPing);
   };
 }

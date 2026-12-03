@@ -1,4 +1,6 @@
 import { ApiError } from '../api/client';
+import { BARRIOS_COMUNA_13 } from '../constants/barriosComuna13';
+import { hoyISO } from '../utils/fechas';
 import { apiAuth } from '../api/authorizedClient';
 import { conCache, guardarCache, leerCache } from '../offline/cache';
 import { escribirOEncolar, nuevoId, type Guardado } from '../offline/escritura';
@@ -11,6 +13,7 @@ export interface Persona {
   nombres: string;
   etnia: string | null;
   edad: number | null;
+  fecha_nacimiento?: string | null;
   genero: string | null;
   barrio: string | null;
 }
@@ -49,6 +52,7 @@ export interface RegistrarAsistenciaRequest {
   nombres: string;
   etnia: string;
   edad: number;
+  fechaNacimiento?: string | null;
   genero: string;
   barrio: string;
 }
@@ -60,7 +64,7 @@ export interface Catalogos {
   barrios: string[];
 }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = hoyISO;
 
 const endpointAsistencias = (actividadId: string) => `/actividades/${actividadId}/asistencias`;
 
@@ -93,8 +97,48 @@ const asistentesPendientes = (ops: OperacionPendiente[], actividadId: string): A
 
 // --- API ---
 
-export const obtenerCatalogos = () =>
-  conCache('catalogos', () => apiAuth<Catalogos>('/catalogos'));
+// Los 19 barrios oficiales de la Comuna 13 (los mismos de la tabla barrio).
+// Se usan si el servidor no los manda o todavía no hay copia guardada, para
+// que el selector de barrio nunca quede vacío.
+const BARRIOS_OFICIALES = BARRIOS_COMUNA_13.map((b) => b.nombre).sort((a, b) =>
+  a.localeCompare(b, 'es'),
+);
+
+const CATALOGOS_BASE: Catalogos = {
+  roles: ['DIRECTOR', 'COORDINADOR', 'GESTOR'],
+  etnias: ['Afrocolombiana', 'Negra', 'Raizal', 'Palenquera', 'Indígena', 'Rom', 'Mestiza', 'Ninguna'],
+  generos: ['Mujer', 'Hombre', 'Otro', 'Prefiere no decir'],
+  barrios: BARRIOS_OFICIALES,
+};
+
+/** Une los barrios del servidor con los oficiales, sin repetir, en orden alfabético. */
+const unirBarrios = (delServidor: string[] | undefined) => {
+  const vistos = new Map<string, string>();
+  for (const b of [...(delServidor ?? []), ...BARRIOS_OFICIALES]) {
+    const clave = b.trim().toLocaleLowerCase('es');
+    if (clave && !vistos.has(clave)) vistos.set(clave, b.trim());
+  }
+  return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'es'));
+};
+
+/**
+ * Catálogos de los formularios (etnias, géneros, barrios). Si el servidor
+ * falla o no hay copia guardada, se usan los valores base para que los
+ * formularios sigan funcionando.
+ */
+export async function obtenerCatalogos(): Promise<Catalogos> {
+  try {
+    const cat = await conCache('catalogos', () => apiAuth<Catalogos>('/catalogos'));
+    return {
+      roles: cat.roles?.length ? cat.roles : CATALOGOS_BASE.roles,
+      etnias: cat.etnias?.length ? cat.etnias : CATALOGOS_BASE.etnias,
+      generos: cat.generos?.length ? cat.generos : CATALOGOS_BASE.generos,
+      barrios: unirBarrios(cat.barrios),
+    };
+  } catch {
+    return CATALOGOS_BASE;
+  }
+}
 
 export async function buscarPersonaPorDocumento(documento: string): Promise<Persona> {
   try {
@@ -208,6 +252,7 @@ export async function registrarAsistencia(
     nombres: data.nombres,
     etnia: data.etnia,
     edad: data.edad,
+    fecha_nacimiento: data.fechaNacimiento ?? null,
     genero: data.genero,
     barrio: data.barrio,
   };

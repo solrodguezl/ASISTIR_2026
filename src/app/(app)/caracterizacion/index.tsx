@@ -12,6 +12,7 @@ import {
 import { ApiError } from '../../../api/client';
 import { AppButton } from '../../../components/ui/AppButton';
 import { AppBottomNav } from '../../../components/ui/BottomNavigation';
+import { DateInput } from '../../../components/ui/DateInput';
 import { FormInput } from '../../../components/ui/FormInput';
 import { MultiSelectInput } from '../../../components/ui/MultiSelectInput';
 import { ScreenContainer } from '../../../components/ui/ScreenContainer';
@@ -31,6 +32,7 @@ import {
   type HogarEncontrado,
   type PreguntaDss,
 } from '../../../services/caracterizacionService';
+import { calcularEdad, hoyISO } from '../../../utils/fechas';
 
 // Respuesta en memoria para una pregunta del catálogo DSS.
 interface RespuestaLocal {
@@ -49,7 +51,11 @@ const OPCION_ES_JEFE_HOGAR = 'Es el jefe(a) del hogar';
 const NUMERO_PREGUNTA_CONSENTIMIENTO = 342;
 const OPCION_ACEPTO = 'Acepto';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+// Preguntas del capítulo A que repiten datos de la identificación: se llenan
+// solas (y la edad se calcula con la fecha de nacimiento).
+const NUMERO_PREGUNTA_FECHA_NACIMIENTO = 4;
+const NUMERO_PREGUNTA_EDAD = 5;
+const NUMERO_PREGUNTA_FECHA_DILIGENCIAMIENTO = 15;
 
 // Los nombres de categoria_dss llevan el prefijo "NARP-342 · " para no
 // chocar con el índice único que ya usaba el catálogo corto de 49 preguntas.
@@ -127,6 +133,49 @@ export default function CaracterizacionScreen() {
         .sort((a, b) => (a.orden_capitulo ?? 0) - (b.orden_capitulo ?? 0)),
     [catalogo],
   );
+
+  const idPreguntaPorNumero = useMemo(() => {
+    const mapa = new Map<number, string>();
+    for (const categoria of capitulos) {
+      for (const p of categoria.preguntas) {
+        if (p.numero_pregunta != null) mapa.set(p.numero_pregunta, p.id_pregunta);
+      }
+    }
+    return mapa;
+  }, [capitulos]);
+
+  // Con fecha de nacimiento la edad se calcula sola (y no se edita a mano).
+  const edadCalculada = calcularEdad(fechaNacimiento);
+
+  const cambiarFechaNacimiento = (iso: string) => {
+    setFechaNacimiento(iso);
+    const calculada = calcularEdad(iso);
+    if (calculada != null) setEdad(String(calculada));
+  };
+
+  // Mantiene las preguntas 4 (fecha de nacimiento), 5 (edad) y 15 (fecha de
+  // diligenciamiento) del capítulo A al día con la identificación.
+  useEffect(() => {
+    const idFecha = idPreguntaPorNumero.get(NUMERO_PREGUNTA_FECHA_NACIMIENTO);
+    const idEdad = idPreguntaPorNumero.get(NUMERO_PREGUNTA_EDAD);
+    const idDiligenciamiento = idPreguntaPorNumero.get(NUMERO_PREGUNTA_FECHA_DILIGENCIAMIENTO);
+
+    setRespuestas((prev) => {
+      const cambios: Record<string, RespuestaLocal> = {};
+
+      if (idFecha && fechaNacimiento && prev[idFecha]?.valorRespuesta !== fechaNacimiento) {
+        cambios[idFecha] = { idOpcion: null, valorRespuesta: fechaNacimiento };
+      }
+      if (idEdad && edad.trim() && prev[idEdad]?.valorRespuesta !== edad.trim()) {
+        cambios[idEdad] = { idOpcion: null, valorRespuesta: edad.trim() };
+      }
+      if (idDiligenciamiento && !prev[idDiligenciamiento]?.valorRespuesta) {
+        cambios[idDiligenciamiento] = { idOpcion: null, valorRespuesta: hoyISO() };
+      }
+
+      return Object.keys(cambios).length > 0 ? { ...prev, ...cambios } : prev;
+    });
+  }, [idPreguntaPorNumero, fechaNacimiento, edad, respuestas]);
 
   const valorRespuestaPorNumero = (numero: number): string => {
     for (const categoria of capitulos) {
@@ -269,7 +318,13 @@ export default function CaracterizacionScreen() {
         setNombres(persona.nombres);
         setTipoDocumento(persona.tipo_documento ?? '');
         setFechaNacimiento(persona.fecha_nacimiento ?? '');
-        setEdad(persona.edad != null ? String(persona.edad) : '');
+        setEdad(
+          calcularEdad(persona.fecha_nacimiento) != null
+            ? String(calcularEdad(persona.fecha_nacimiento))
+            : persona.edad != null
+              ? String(persona.edad)
+              : '',
+        );
         setGenero(persona.genero ?? '');
         setEtnia(persona.etnia ?? '');
         setBarrio(persona.barrio ?? '');
@@ -614,33 +669,45 @@ export default function CaracterizacionScreen() {
           </View>
         );
 
-      case 'numero':
+      case 'numero': {
+        // La edad (pregunta 5) sale de la identificación y se calcula con la fecha de nacimiento.
+        const esEdad = pregunta.numero_pregunta === NUMERO_PREGUNTA_EDAD;
         return (
           <View key={pregunta.id_pregunta}>
             {nota}
             <FormInput
+              label={esEdad && edadCalculada != null ? `${etiqueta} (calculada)` : etiqueta}
+              value={valorTexto(pregunta.id_pregunta)}
+              onChangeText={(v) => {
+                if (esEdad) setEdad(v);
+                setRespuestaTexto(pregunta.id_pregunta, v);
+              }}
+              keyboardType="numeric"
+              editable={guardando === null && !(esEdad && edadCalculada != null)}
+              highlighted={esEdad && edadCalculada != null}
+            />
+          </View>
+        );
+      }
+
+      case 'fecha': {
+        const esNacimiento = pregunta.numero_pregunta === NUMERO_PREGUNTA_FECHA_NACIMIENTO;
+        return (
+          <View key={pregunta.id_pregunta}>
+            {nota}
+            <DateInput
               label={etiqueta}
               value={valorTexto(pregunta.id_pregunta)}
-              onChangeText={(v) => setRespuestaTexto(pregunta.id_pregunta, v)}
-              keyboardType="numeric"
+              onChange={(v) => {
+                if (esNacimiento) cambiarFechaNacimiento(v);
+                setRespuestaTexto(pregunta.id_pregunta, v);
+              }}
               editable={guardando === null}
+              noFutura
             />
           </View>
         );
-
-      case 'fecha':
-        return (
-          <View key={pregunta.id_pregunta}>
-            {nota}
-            <FormInput
-              label={`${etiqueta} (AAAA-MM-DD)`}
-              value={valorTexto(pregunta.id_pregunta)}
-              onChangeText={(v) => setRespuestaTexto(pregunta.id_pregunta, v)}
-              placeholder="2026-09-18"
-              editable={guardando === null}
-            />
-          </View>
-        );
+      }
 
       case 'si_no':
         return (
@@ -833,21 +900,24 @@ export default function CaracterizacionScreen() {
                 disabled={guardando !== null}
               />
 
-              <FormInput
-                label="Fecha de nacimiento (AAAA-MM-DD)"
+              <DateInput
+                label="Fecha de nacimiento"
                 value={fechaNacimiento}
-                onChangeText={setFechaNacimiento}
-                placeholder={hoy()}
+                onChange={cambiarFechaNacimiento}
                 editable={guardando === null}
+                highlighted={autocompletado && Boolean(fechaNacimiento)}
+                noFutura
+                ayuda="La edad se calcula sola con la fecha de nacimiento."
               />
 
               <FormInput
-                label="Edad"
+                label={edadCalculada != null ? 'Edad (calculada)' : 'Edad'}
                 value={edad}
                 onChangeText={setEdad}
                 keyboardType="numeric"
                 maxLength={3}
-                editable={guardando === null}
+                editable={guardando === null && edadCalculada == null}
+                highlighted={edadCalculada != null}
               />
 
               <SelectInput
